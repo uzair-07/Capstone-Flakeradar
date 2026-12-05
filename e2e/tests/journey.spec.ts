@@ -63,17 +63,19 @@ test('sign up, find a flaky test and quarantine it', async ({ page, request }) =
   const token = (await page.locator('.token-value').textContent())?.trim() ?? ''
   expect(token).toMatch(/^fr_[0-9a-f]{8}_/)
 
-  // CI uploads 16 reports; the worker scores them in the background
+  // CI uploads 16 reports; the worker processes and scores them in the background
   await uploadHistory(request, 'e2e-shop', token)
   await expect
     .poll(
       async () => {
-        const res = await page.request.get('/api/v1/projects/e2e-shop/quarantine')
-        return res.ok() ? (await res.json()).suggestions.length : -1
+        const res = await page.request.get('/api/v1/projects/e2e-shop/runs?limit=50')
+        return res.ok() ? (await res.json()).items.length : -1
       },
-      { timeout: 30_000 },
+      { timeout: 60_000, message: 'all 16 uploads processed' },
     )
-    .toBe(1)
+    .toBe(16)
+  const overview = await page.request.get('/api/v1/projects/e2e-shop/quarantine')
+  expect((await overview.json()).suggestions.length).toBe(1)
 
   // Runs page
   await page.getByRole('link', { name: 'Runs' }).click()
