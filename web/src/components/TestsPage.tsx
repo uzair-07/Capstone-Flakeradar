@@ -107,7 +107,11 @@ export function TestsPage({ slug }: { slug: string }) {
                     <a className="test-name" href={`#/tests/${t.id}`}>
                       {t.name}
                     </a>
-                    {t.suggest_quarantine && <span className="tag">flaky</span>}
+                    {t.quarantined ? (
+                      <span className="tag tag-quarantine">quarantined</span>
+                    ) : (
+                      t.suggest_quarantine && <span className="tag">flaky</span>
+                    )}
                     <div className="muted small mono">{t.classname}</div>
                     <div className="reason">{t.reason}</div>
                   </td>

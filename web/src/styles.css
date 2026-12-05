@@ -620,3 +620,8 @@ tr.revoked td {
 tr.revoked td:last-child {
   text-decoration: none;
 }
+
+.tag-quarantine {
+  background: var(--line);
+  color: var(--ink);
+}

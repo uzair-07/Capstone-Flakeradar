@@ -6,10 +6,10 @@ FlakeRadar collects the JUnit XML reports your test runs already produce, stores
 history, and (from Sprint 2) scores how flaky each test is so you can quarantine it instead of
 re-running red builds.
 
-> **Status: Sprint 2 done (24 Nov 2026).** Reports are uploaded from CI, parsed in the
-> background and scored: the Tests page ranks tests by an explainable flakiness score.
-> Accounts, projects and CI tokens are managed in the web app. Quarantine and
-> `quarantine.json` follow in Sprint 3. See [evaluation/](evaluation/) for measured accuracy.
+> **Status: MVP complete (Sprint 3, 5 Dec 2026).** CI uploads JUnit reports; every test gets
+> an explainable flakiness score; flaky tests can be quarantined, and a pytest plugin stops
+> quarantined tests from failing the build while they keep reporting results.
+> See [evaluation/](evaluation/) for measured accuracy.
 
 ## Architecture
 
@@ -79,6 +79,23 @@ Commit, branch, run ID and attempt are detected automatically on GitHub Actions 
 If FlakeRadar is unreachable the uploader warns and exits 0, so it never breaks your build
 (use `--fail-on-error` to change that).
 
+## Quarantine in CI
+
+Quarantine a test on the **Quarantine** tab (suggestions come from the score) or from the test's
+page. Then, in a pytest project:
+
+```bash
+pip install "git+https://github.com/uzair-07/Capstone-Flakeradar#subdirectory=uploader"
+FLAKERADAR_URL=https://flakeradar.example.com FLAKERADAR_PROJECT=<slug> \
+FLAKERADAR_TOKEN=<token> pytest --flakeradar-quarantine --junitxml=report.xml
+```
+
+Quarantined tests still run. A failure is reported as an expected failure (`xfail`) instead of
+failing the build, and the results are still uploaded, so you can see when a fix worked and
+release the test. If FlakeRadar cannot be reached, the plugin prints a warning and changes
+nothing. Other test runners can read the same list from `GET /api/v1/projects/<slug>/quarantine.json`
+with the CI token.
+
 ## API (v1)
 
 | Method and path | Auth | Purpose |
@@ -92,6 +109,9 @@ If FlakeRadar is unreachable the uploader warns and exits 0, so it never breaks 
 | `GET /api/v1/runs/{id}` | session | One run with its results, failures first |
 | `GET /api/v1/projects/{slug}/tests?sort=score&q=&flaky_only=` | session | Tests with flakiness score and reason |
 | `GET /api/v1/tests/{id}` | session | One test with its recent history |
+| `GET /api/v1/projects/{slug}/quarantine` | session | Quarantined tests and suggestions |
+| `POST /api/v1/projects/{slug}/quarantine`, `DELETE .../quarantine/{entry_id}` | session | Quarantine or release a test |
+| `GET /api/v1/projects/{slug}/quarantine.json` | project token or session | The list CI uses |
 | `GET /healthz`, `GET /readyz` | none | Liveness; database and queue readiness |
 
 Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a
@@ -144,8 +164,8 @@ npm run lint && npm run build
 | --- | --- | --- |
 | 1 | 26 Oct – 8 Nov | Walking skeleton: upload → parse → store → Runs page ✅ |
 | 2 | 9 – 22 Nov | Accounts, token management, flakiness score v1, demo suite, deployment setup ✅ (24 Nov) |
-| 3 | 23 Nov – 6 Dec | Quarantine and `quarantine.json`, live deployment (MVP) |
-| 4 | 7 – 20 Dec | Score tuning against the benchmark, performance at 1 M results, security review |
+| 3 | 23 Nov – 6 Dec | Quarantine, `quarantine.json`, pytest plugin, browser end-to-end test (MVP) ✅ (5 Dec) |
+| 4 | 7 – 20 Dec | Live deployment, score tuning against the benchmark, performance at 1 M results, security review |
 
 ## How the flakiness score works
 

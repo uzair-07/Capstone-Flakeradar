@@ -81,6 +81,21 @@ export interface TestSummary {
   reason: string
   last_status: TestStatus | null
   last_run_at: string | null
+  quarantined: boolean
+  quarantine_entry_id: string | null
+}
+
+export interface QuarantineItem {
+  entry_id: string
+  source: 'manual' | 'suggestion'
+  reason: string | null
+  quarantined_at: string
+  test: TestSummary
+}
+
+export interface QuarantineOverview {
+  active: QuarantineItem[]
+  suggestions: TestSummary[]
 }
 
 export interface TestPage {
@@ -201,4 +216,19 @@ export const api = {
   },
   test: (id: string, signal?: AbortSignal) =>
     getJson<TestDetail>(`/api/v1/tests/${encodeURIComponent(id)}`, signal),
+
+  quarantine: (slug: string, signal?: AbortSignal) =>
+    getJson<QuarantineOverview>(`${slugPath(slug)}/quarantine`, signal),
+  quarantineTest: (
+    slug: string,
+    testId: string,
+    opts: { reason?: string; source?: 'manual' | 'suggestion' } = {},
+  ) =>
+    request<QuarantineItem>('POST', `${slugPath(slug)}/quarantine`, {
+      test_id: testId,
+      reason: opts.reason || undefined,
+      source: opts.source ?? 'manual',
+    }),
+  releaseTest: (slug: string, entryId: string) =>
+    request<void>('DELETE', `${slugPath(slug)}/quarantine/${encodeURIComponent(entryId)}`),
 }
