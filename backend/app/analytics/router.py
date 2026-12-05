@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import Float, cast, func, or_, select
+from sqlalchemy import Float, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.analytics.scoring import (
@@ -18,7 +18,15 @@ from app.analytics.scoring import (
 from app.auth.service import current_user, owned_project
 from app.core.errors import NotFoundError
 from app.db.session import get_db
-from app.models import CiRun, Project, TestCase, TestCaseStats, TestResult, User
+from app.models import (
+    CiRun,
+    Project,
+    QuarantineEntry,
+    TestCase,
+    TestCaseStats,
+    TestResult,
+    User,
+)
 
 router = APIRouter(tags=["tests"])
 
@@ -44,6 +52,8 @@ class TestSummary(BaseModel):
     reason: str
     last_status: str | None
     last_run_at: datetime | None
+    quarantined: bool = False
+    quarantine_entry_id: uuid.UUID | None = None
 
 
 class TestPage(BaseModel):
@@ -69,7 +79,9 @@ class TestDetail(TestSummary):
     history: list[HistoryPoint]
 
 
-def _summary(case: TestCase, stats: TestCaseStats | None) -> TestSummary:
+def summary_for(
+    case: TestCase, stats: TestCaseStats | None, entry: QuarantineEntry | None = None
+) -> TestSummary:
     s = _as_stats(stats)
     return TestSummary(
         id=case.id,
@@ -88,6 +100,8 @@ def _summary(case: TestCase, stats: TestCaseStats | None) -> TestSummary:
         reason=explain(s),
         last_status=s.last_status,
         last_run_at=s.last_run_at,
+        quarantined=entry is not None,
+        quarantine_entry_id=entry.id if entry is not None else None,
     )
 
 
@@ -122,8 +136,15 @@ def list_tests(
 ) -> TestPage:
     project = owned_project(db, user, project_slug)
     query = (
-        select(TestCase, TestCaseStats)
+        select(TestCase, TestCaseStats, QuarantineEntry)
         .outerjoin(TestCaseStats, TestCaseStats.test_case_id == TestCase.id)
+        .outerjoin(
+            QuarantineEntry,
+            and_(
+                QuarantineEntry.test_case_id == TestCase.id,
+                QuarantineEntry.removed_at.is_(None),
+            ),
+        )
         .where(TestCase.project_id == project.id)
     )
     if q:
@@ -145,7 +166,9 @@ def list_tests(
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = db.execute(query.order_by(*order, TestCase.id).limit(limit).offset(offset)).all()
-    return TestPage(items=[_summary(case, stats) for case, stats in rows], total=total)
+    return TestPage(
+        items=[summary_for(case, stats, entry) for case, stats, entry in rows], total=total
+    )
 
 
 @router.get("/tests/{test_id}", response_model=TestDetail, summary="One test and its history")
@@ -157,6 +180,11 @@ def get_test(
     if case is None or project is None or project.owner_id != user.id:
         raise NotFoundError("No test with this ID.")
     stats = db.get(TestCaseStats, case.id)
+    entry = db.scalar(
+        select(QuarantineEntry).where(
+            QuarantineEntry.test_case_id == case.id, QuarantineEntry.removed_at.is_(None)
+        )
+    )
     rows = db.execute(
         select(TestResult, CiRun)
         .join(CiRun, CiRun.id == TestResult.run_id)
@@ -178,5 +206,5 @@ def get_test(
         for result, run in rows
     ]
     return TestDetail(
-        **_summary(case, stats).model_dump(), project_slug=project.slug, history=history
+        **summary_for(case, stats, entry).model_dump(), project_slug=project.slug, history=history
     )

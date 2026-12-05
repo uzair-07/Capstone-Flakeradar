@@ -16,6 +16,7 @@ from app.core.logging import configure_logging, log_fields, request_id_var
 from app.health.router import router as health_router
 from app.ingest.router import router as ingest_router
 from app.projects.router import router as projects_router
+from app.quarantine.router import router as quarantine_router
 from app.runs.router import router as runs_router
 
 logger = logging.getLogger("app.request")
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(projects_router, prefix="/api/v1")
     app.include_router(runs_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")
+    app.include_router(quarantine_router, prefix="/api/v1")
     return app
 
 
