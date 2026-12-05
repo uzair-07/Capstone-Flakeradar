@@ -15,6 +15,10 @@ dev = ["pytest>=8.3", "ruff>=0.6"]
 [project.scripts]
 flakeradar-upload = "flakeradar_uploader.cli:main"
 
+# Inactive unless pytest is run with --flakeradar-quarantine.
+[project.entry-points.pytest11]
+flakeradar = "flakeradar_uploader.pytest_plugin"
+
 [tool.setuptools.packages.find]
 include = ["flakeradar_uploader*"]
 

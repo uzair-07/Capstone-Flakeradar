@@ -5,9 +5,28 @@ import { Notice } from './Notice'
 import { ScoreBar } from './ScoreBar'
 import { StatusPill } from './StatusPill'
 
-export function TestDetailPage({ id }: { id: string }) {
+export function TestDetailPage({ id, slug }: { id: string; slug: string }) {
   const [test, setTest] = useState<TestDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [reload, setReload] = useState(0)
+
+  const toggleQuarantine = async () => {
+    if (!test) return
+    setBusy(true)
+    try {
+      if (test.quarantine_entry_id) await api.releaseTest(slug, test.quarantine_entry_id)
+      else
+        await api.quarantineTest(slug, test.id, {
+          source: test.suggest_quarantine ? 'suggestion' : 'manual',
+        })
+      setReload((n) => n + 1)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not change quarantine.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -20,7 +39,7 @@ export function TestDetailPage({ id }: { id: string }) {
         if (err instanceof ApiError) setError(err.message)
       })
     return () => controller.abort()
-  }, [id])
+  }, [id, reload])
 
   if (error) return <Notice tone="critical" title="Could not load this test">{error}</Notice>
   if (!test) return <p className="muted">Loading…</p>
@@ -37,13 +56,25 @@ export function TestDetailPage({ id }: { id: string }) {
         <div>
           <h1 className="test-title">
             {test.name}
-            {test.suggest_quarantine && <span className="tag">suggested for quarantine</span>}
+            {test.quarantined ? (
+              <span className="tag tag-quarantine">quarantined</span>
+            ) : (
+              test.suggest_quarantine && <span className="tag">suggested for quarantine</span>
+            )}
           </h1>
           <p className="muted mono small">
             {test.classname}
             {test.file && ` · ${test.file}`}
           </p>
         </div>
+        <button
+          type="button"
+          className={test.quarantined ? undefined : 'primary'}
+          disabled={busy}
+          onClick={toggleQuarantine}
+        >
+          {busy ? 'Saving…' : test.quarantined ? 'Release from quarantine' : 'Quarantine this test'}
+        </button>
       </div>
 
       <section className="score-panel">

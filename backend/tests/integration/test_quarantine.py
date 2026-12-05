@@ -40,7 +40,7 @@ def seed_flaky_history(client, token):
     run_worker()
 
 
-def tests_by_name(client):
+def scores_by_name(client):
     return {t["name"]: t for t in client.get("/api/v1/projects/demo/tests").json()["items"]}
 
 
@@ -67,8 +67,8 @@ def test_suggestion_quarantine_and_release(client, project_token):
     overview = client.get("/api/v1/projects/demo/quarantine").json()
     assert [item["test"]["name"] for item in overview["active"]] == ["test_flaky"]
     assert overview["suggestions"] == []
-    assert tests_by_name(client)["test_flaky"]["quarantined"] is True
-    assert tests_by_name(client)["test_stable"]["quarantined"] is False
+    assert scores_by_name(client)["test_flaky"]["quarantined"] is True
+    assert scores_by_name(client)["test_stable"]["quarantined"] is False
 
     # CI reads the list with its project token
     ci = client.get(
@@ -108,7 +108,7 @@ def test_quarantine_json_needs_a_valid_token(client, project_token):
 def test_other_users_cannot_manage_quarantine(client, project_token):
     _, token = project_token
     seed_flaky_history(client, token)
-    flaky_id = tests_by_name(client)["test_flaky"]["id"]
+    flaky_id = scores_by_name(client)["test_flaky"]["id"]
 
     client.post("/api/v1/auth/logout")
     other = {"email": "other@example.com", "password": "another-long-password"}

@@ -3,6 +3,7 @@ import { api, ApiError, type Project, type User } from './api'
 import { AuthPage } from './components/AuthPage'
 import { NewProjectForm } from './components/NewProjectForm'
 import { Notice } from './components/Notice'
+import { QuarantinePage } from './components/QuarantinePage'
 import { RunDetailPage } from './components/RunDetailPage'
 import { RunsPage } from './components/RunsPage'
 import { SettingsPage } from './components/SettingsPage'
@@ -18,6 +19,7 @@ type Route =
   | { page: 'tests' }
   | { page: 'test'; id: string }
   | { page: 'settings' }
+  | { page: 'quarantine' }
 
 function parseRoute(hash: string): Route {
   const run = hash.match(new RegExp(`^#/runs/${UUID}$`, 'i'))
@@ -26,6 +28,7 @@ function parseRoute(hash: string): Route {
   if (test) return { page: 'test', id: test[1] }
   if (hash === '#/tests') return { page: 'tests' }
   if (hash === '#/settings') return { page: 'settings' }
+  if (hash === '#/quarantine') return { page: 'quarantine' }
   return { page: 'runs' }
 }
 
@@ -132,6 +135,9 @@ export default function App() {
             <a href="#/tests" className={tab === 'tests' ? 'active' : undefined}>
               Tests
             </a>
+            <a href="#/quarantine" className={tab === 'quarantine' ? 'active' : undefined}>
+              Quarantine
+            </a>
             <a href="#/settings" className={tab === 'settings' ? 'active' : undefined}>
               Settings
             </a>
@@ -184,7 +190,8 @@ export default function App() {
             {route.page === 'runs' && <RunsPage key={slug} slug={slug} />}
             {route.page === 'run' && <RunDetailPage id={route.id} />}
             {route.page === 'tests' && <TestsPage key={slug} slug={slug} />}
-            {route.page === 'test' && <TestDetailPage id={route.id} />}
+            {route.page === 'test' && <TestDetailPage key={route.id} id={route.id} slug={slug} />}
+            {route.page === 'quarantine' && <QuarantinePage key={slug} slug={slug} />}
             {route.page === 'settings' && (
               <>
                 <SettingsPage key={slug} slug={slug} />
