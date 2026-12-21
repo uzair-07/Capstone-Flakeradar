@@ -57,6 +57,8 @@ documentation is at **http://localhost:8080/api/docs**.
 
 Projects created with the admin CLI before accounts existed have no owner. After registering,
 run `docker compose exec api python -m app.cli claim-projects --owner you@example.com`.
+Forgot a password? `docker compose exec api python -m app.cli reset-password --email you@example.com`
+asks for a new one. After 5 failed logins an account is locked for 15 minutes.
 
 On Windows PowerShell, put the command on one line or replace the `\` line breaks with a
 backtick (`` ` ``).
@@ -165,19 +167,21 @@ npm run lint && npm run build
 | 1 | 26 Oct – 8 Nov | Walking skeleton: upload → parse → store → Runs page ✅ |
 | 2 | 9 – 22 Nov | Accounts, token management, flakiness score v1, demo suite, deployment setup ✅ (24 Nov) |
 | 3 | 23 Nov – 6 Dec | Quarantine, `quarantine.json`, pytest plugin, browser end-to-end test (MVP) ✅ (5 Dec) |
-| 4 | 7 – 20 Dec | Live deployment, score tuning against the benchmark, performance at 1 M results, security review |
+| 4 | 7 – 20 Dec | Score tuning (recall 0.49 → 0.87), login rate limiting, reset-password command, sort by duration, coverage report, performance tests ✅ (21 Dec); going live moves to Sprint 5 |
 
 ## How the flakiness score works
 
-For each test's last 30 results (`backend/app/analytics/scoring.py`):
+For each test's last 50 results (`backend/app/analytics/scoring.py`):
 
 - **Same-commit contradictions**: commits where the test both passed and failed, plus runs
   the report marks as retried. The strongest evidence of flakiness.
 - **Flip rate**: how often the result switches between pass and fail on the main branch.
   A test broken by a real bug fails consistently and flips rarely.
 
-`score = min(1, 0.6 × contradiction ratio + 0.4 × flip rate)`. Tests with at least 10 runs and a
-score of 0.15 or more are suggested for quarantine. Every score comes with a one-sentence
+`score = min(1, 0.6 × contradiction ratio + 0.4 × flip rate)`. A test with at least 10 runs is
+suggested for quarantine when its score is 0.15 or more, or 0.03 or more with direct evidence
+(a same-commit contradiction or a retry). The second rule finds rarely failing flaky tests
+without flagging real regressions, which never contradict themselves on one commit. Every score comes with a one-sentence
 reason, for example: "Passed and failed on the same commit 4 times; switched between pass and
 fail 7 times on the main branch (4 of 16 runs failed)."
 

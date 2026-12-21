@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, type TestPage, type TestSort } from '../api'
-import { timeAgo } from '../format'
+import { formatDuration, timeAgo } from '../format'
 import { Notice } from './Notice'
 import { ScoreBar } from './ScoreBar'
 import { StatusPill } from './StatusPill'
@@ -8,6 +8,7 @@ import { StatusPill } from './StatusPill'
 const SORTS: { value: TestSort; label: string }[] = [
   { value: 'score', label: 'Flakiness score' },
   { value: 'failure_rate', label: 'Failure rate' },
+  { value: 'duration', label: 'Duration' },
   { value: 'recent', label: 'Last run' },
   { value: 'name', label: 'Name' },
 ]
@@ -97,6 +98,7 @@ export function TestsPage({ slug }: { slug: string }) {
                 <th scope="col">Score</th>
                 <th scope="col" className="num">Runs</th>
                 <th scope="col" className="num">Failed</th>
+                <th scope="col" className="num">Avg time</th>
                 <th scope="col">Last</th>
               </tr>
             </thead>
@@ -120,6 +122,7 @@ export function TestsPage({ slug }: { slug: string }) {
                   </td>
                   <td className="num">{t.runs}</td>
                   <td className="num">{Math.round(t.failure_rate * 100)}%</td>
+                  <td className="num">{formatDuration(t.avg_duration_ms)}</td>
                   <td>
                     {t.last_status && <StatusPill status={t.last_status} />}
                     {t.last_run_at && <div className="muted small">{timeAgo(t.last_run_at)}</div>}

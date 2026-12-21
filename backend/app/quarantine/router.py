@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.analytics.router import TestSummary, summary_for
-from app.analytics.scoring import MIN_RUNS_FOR_SUGGESTION, SUGGEST_THRESHOLD
+from app.analytics.service import suggested_clause
 from app.auth.service import current_user, owned_project
 from app.core.errors import ConflictError, NotFoundError
 from app.db.session import get_db
@@ -94,8 +94,7 @@ def overview(
         .join(TestCaseStats, TestCaseStats.test_case_id == TestCase.id)
         .where(
             TestCase.project_id == project.id,
-            TestCaseStats.score >= SUGGEST_THRESHOLD,
-            TestCaseStats.runs >= MIN_RUNS_FOR_SUGGESTION,
+            suggested_clause(),
         )
         .order_by(TestCaseStats.score.desc(), TestCase.id)
     )

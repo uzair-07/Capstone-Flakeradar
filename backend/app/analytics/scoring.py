@@ -10,7 +10,10 @@ A test is flaky when it passes and fails without a relevant code change. Two sig
 
     score = min(1, 0.6 * contradiction_ratio + 0.4 * flip_rate)
 
-Weights and thresholds are starting values; the evaluation in Sprint 4 tunes them.
+A test is suggested for quarantine when it has enough runs and either a clearly high score,
+or a lower score backed by direct evidence (a same-commit contradiction or a retry). The
+second rule (Sprint 4) finds rarely failing flaky tests without flagging real regressions,
+which flip a few times but never contradict themselves on one commit. See evaluation/.
 """
 
 from collections import defaultdict
@@ -18,11 +21,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-WINDOW = 30  # most recent results considered per test
+WINDOW = 50  # most recent results considered per test (Sprint 4: was 30)
 CONTRADICTION_WEIGHT = 0.6
 FLIP_WEIGHT = 0.4
 MIN_RUNS_FOR_SUGGESTION = 10
-SUGGEST_THRESHOLD = 0.15
+SUGGEST_THRESHOLD = 0.15  # suggested on the score alone
+EVIDENCE_THRESHOLD = 0.03  # suggested when a same-commit contradiction or retry backs it
 
 PASS = "passed"
 FAILURES = frozenset({"failed", "error"})
@@ -35,6 +39,7 @@ class ResultPoint:
     commit_sha: str | None
     branch: str | None
     retried: bool = False
+    duration_ms: int = 0
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,7 @@ class FlakinessStats:
     score: float
     last_status: str | None
     last_run_at: datetime | None
+    avg_duration_ms: int = 0  # over the scoring window
 
     @property
     def failure_rate(self) -> float:
@@ -57,11 +63,20 @@ class FlakinessStats:
 
     @property
     def suggest_quarantine(self) -> bool:
-        return self.runs >= MIN_RUNS_FOR_SUGGESTION and self.score >= SUGGEST_THRESHOLD
+        return is_suggested(
+            self.runs, self.score, self.contradiction_commits + self.retried_runs
+        )
 
     @property
     def reason(self) -> str:
         return explain(self)
+
+
+def is_suggested(runs: int, score: float, evidence: int) -> bool:
+    """The quarantine-suggestion rule; mirrored in SQL by analytics.service.suggested_clause."""
+    if runs < MIN_RUNS_FOR_SUGGESTION:
+        return False
+    return score >= SUGGEST_THRESHOLD or (evidence > 0 and score >= EVIDENCE_THRESHOLD)
 
 
 def compute_stats(
@@ -109,6 +124,7 @@ def compute_stats(
         score=round(score, 4),
         last_status=last.status if last else None,
         last_run_at=last.started_at if last else None,
+        avg_duration_ms=round(sum(p.duration_ms for p in decided) / len(decided)) if decided else 0,
     )
 
 

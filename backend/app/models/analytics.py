@@ -27,6 +27,7 @@ class TestCaseStats(Base):
     contradiction_commits: Mapped[int] = mapped_column(Integer, default=0)
     retried_runs: Mapped[int] = mapped_column(Integer, default=0)
     score: Mapped[float] = mapped_column(Double, default=0.0)
+    avg_duration_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_status: Mapped[str | None] = mapped_column(String(10))
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(

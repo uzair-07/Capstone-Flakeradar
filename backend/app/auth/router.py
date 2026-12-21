@@ -1,11 +1,20 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.auth.service import authenticate, current_user, end_session, register_user, start_session
+from app.auth.ratelimit import LoginLimiter, get_login_limiter
+from app.auth.service import (
+    authenticate,
+    current_user,
+    end_session,
+    normalise_email,
+    register_user,
+    start_session,
+)
+from app.core.errors import UnauthorizedError
 from app.db.session import get_db
 from app.models import User
 
@@ -34,8 +43,22 @@ def register(body: Credentials, response: Response, db: Session = Depends(get_db
 
 
 @router.post("/login", response_model=UserOut, summary="Log in")
-def login(body: Credentials, response: Response, db: Session = Depends(get_db)) -> User:
-    user = authenticate(db, body.email, body.password)
+def login(
+    body: Credentials,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    limiter: LoginLimiter = Depends(get_login_limiter),
+) -> User:
+    email = normalise_email(body.email)
+    client = request.client.host if request.client else "unknown"
+    limiter.check(email, client)
+    try:
+        user = authenticate(db, email, body.password)
+    except UnauthorizedError:
+        limiter.record_failure(email, client)
+        raise
+    limiter.record_success(email, client)
     start_session(response, user)
     return user
 

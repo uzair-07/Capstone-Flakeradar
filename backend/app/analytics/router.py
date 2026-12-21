@@ -9,12 +9,8 @@ from pydantic import BaseModel
 from sqlalchemy import Float, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.analytics.scoring import (
-    MIN_RUNS_FOR_SUGGESTION,
-    SUGGEST_THRESHOLD,
-    FlakinessStats,
-    explain,
-)
+from app.analytics.scoring import FlakinessStats, explain
+from app.analytics.service import suggested_clause
 from app.auth.service import current_user, owned_project
 from app.core.errors import NotFoundError
 from app.db.session import get_db
@@ -48,6 +44,7 @@ class TestSummary(BaseModel):
     contradiction_commits: int
     retried_runs: int
     score: float
+    avg_duration_ms: int = 0
     suggest_quarantine: bool
     reason: str
     last_status: str | None
@@ -96,6 +93,7 @@ def summary_for(
         contradiction_commits=s.contradiction_commits,
         retried_runs=s.retried_runs,
         score=s.score,
+        avg_duration_ms=s.avg_duration_ms,
         suggest_quarantine=s.suggest_quarantine,
         reason=explain(s),
         last_status=s.last_status,
@@ -120,13 +118,14 @@ def _as_stats(row: TestCaseStats | None) -> FlakinessStats:
         score=row.score,
         last_status=row.last_status,
         last_run_at=row.last_run_at,
+        avg_duration_ms=row.avg_duration_ms,
     )
 
 
 @router.get("/projects/{project_slug}/tests", response_model=TestPage, summary="Tests by score")
 def list_tests(
     project_slug: str,
-    sort: Literal["score", "failure_rate", "name", "recent"] = "score",
+    sort: Literal["score", "failure_rate", "duration", "name", "recent"] = "score",
     q: Annotated[str | None, Query(max_length=200)] = None,
     flaky_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -151,15 +150,13 @@ def list_tests(
         pattern = f"%{q.strip()}%"
         query = query.where(or_(TestCase.name.ilike(pattern), TestCase.classname.ilike(pattern)))
     if flaky_only:
-        query = query.where(
-            TestCaseStats.score >= SUGGEST_THRESHOLD,
-            TestCaseStats.runs >= MIN_RUNS_FOR_SUGGESTION,
-        )
+        query = query.where(suggested_clause())
 
     failure_rate = cast(TestCaseStats.failures, Float) / func.nullif(TestCaseStats.runs, 0)
     order = {
         "score": [TestCaseStats.score.desc().nulls_last(), TestCaseStats.failures.desc()],
         "failure_rate": [failure_rate.desc().nulls_last(), TestCaseStats.score.desc()],
+        "duration": [TestCaseStats.avg_duration_ms.desc().nulls_last()],
         "name": [TestCase.classname, TestCase.name],
         "recent": [TestCaseStats.last_run_at.desc().nulls_last()],
     }[sort]

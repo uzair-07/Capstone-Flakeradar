@@ -77,6 +77,7 @@ export interface TestSummary {
   contradiction_commits: number
   retried_runs: number
   score: number
+  avg_duration_ms: number
   suggest_quarantine: boolean
   reason: string
   last_status: TestStatus | null
@@ -132,7 +133,7 @@ export interface NewApiToken extends ApiToken {
   token: string
 }
 
-export type TestSort = 'score' | 'failure_rate' | 'name' | 'recent'
+export type TestSort = 'score' | 'failure_rate' | 'duration' | 'name' | 'recent'
 
 async function request<T>(
   method: string,
