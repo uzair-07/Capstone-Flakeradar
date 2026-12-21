@@ -4,17 +4,21 @@
     python -m app.cli create-token --project demo [--name ci] [--json]
     python -m app.cli claim-projects --owner you@example.com   # give ownerless projects an owner
     python -m app.cli recompute-stats --project demo           # rebuild flakiness scores
+    python -m app.cli reset-password --email you@example.com   # asks for a new password
 """
 
 import argparse
+import getpass
 import json
+import os
 import sys
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.service import recompute_project
-from app.auth.service import normalise_email
+from app.auth.service import MIN_PASSWORD, normalise_email
+from app.core.security import hash_password
 from app.db.session import session_scope
 from app.models import Project, User
 from app.projects.service import create_project, create_token, get_project_by_slug
@@ -94,6 +98,32 @@ def cmd_recompute_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def _new_password() -> str:
+    """From FLAKERADAR_NEW_PASSWORD (scripts, tests) or typed twice without echo."""
+    if password := os.environ.get("FLAKERADAR_NEW_PASSWORD"):
+        return password
+    first = getpass.getpass("New password: ")
+    if getpass.getpass("Repeat it: ") != first:
+        raise ValueError("The passwords do not match.")
+    return first
+
+
+def cmd_reset_password(args: argparse.Namespace) -> int:
+    with session_scope() as db:
+        try:
+            user = _user(db, args.email)
+            password = _new_password()
+            if len(password) < MIN_PASSWORD:
+                raise ValueError(f"Use a password of at least {MIN_PASSWORD} characters.")
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        user.password_hash = hash_password(password)
+        db.commit()
+        print(f"Password changed for {user.email}. Log in with the new password.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="FlakeRadar admin")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -118,6 +148,10 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("recompute-stats", help="Rebuild flakiness scores for a project")
     r.add_argument("--project", required=True, help="Project slug")
     r.set_defaults(func=cmd_recompute_stats)
+
+    w = sub.add_parser("reset-password", help="Set a new password for an account")
+    w.add_argument("--email", required=True, help="Account email")
+    w.set_defaults(func=cmd_reset_password)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

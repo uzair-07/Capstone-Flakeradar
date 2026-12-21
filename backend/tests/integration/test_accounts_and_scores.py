@@ -115,3 +115,22 @@ def test_flaky_test_ranks_first_with_a_reason(client, project_token):
     detail = client.get(f"/api/v1/tests/{flaky['id']}").json()
     assert len(detail["history"]) == 16  # 12 commits + 4 re-runs
     assert detail["history"][0]["started_at"] > detail["history"][-1]["started_at"]
+
+
+def test_tests_can_be_sorted_by_average_duration(client, project_token):
+    _, token = project_token
+    for i, (slow, fast) in enumerate([("2.0", "0.1"), ("4.0", "0.3")]):
+        report = (
+            f'<testsuite name="demo" timestamp="2026-11-2{i}T10:00:00">'
+            f'<testcase classname="tests.test_demo" name="test_slow" time="{slow}"/>'
+            f'<testcase classname="tests.test_demo" name="test_fast" time="{fast}"/>'
+            "</testsuite>"
+        ).encode()
+        assert upload(client, token, report, f"c{i}").status_code == 202
+    run_worker()
+
+    page = client.get("/api/v1/projects/demo/tests", params={"sort": "duration"}).json()
+    assert [(t["name"], t["avg_duration_ms"]) for t in page["items"]] == [
+        ("test_slow", 3000),
+        ("test_fast", 200),
+    ]

@@ -5,16 +5,35 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.analytics.scoring import WINDOW, ResultPoint, compute_stats
+from app.analytics.scoring import (
+    EVIDENCE_THRESHOLD,
+    MIN_RUNS_FOR_SUGGESTION,
+    SUGGEST_THRESHOLD,
+    WINDOW,
+    ResultPoint,
+    compute_stats,
+)
 from app.models import CiRun, Project, TestCase, TestCaseStats, TestResult
 
 BATCH = 500
 # Skipped results are dropped before scoring, so fetch more rows than the scoring window.
 FETCH_PER_TEST = WINDOW * 2
+
+
+def suggested_clause() -> ColumnElement[bool]:
+    """SQL form of scoring.is_suggested, for filtering test_case_stats rows."""
+    evidence = TestCaseStats.contradiction_commits + TestCaseStats.retried_runs
+    return and_(
+        TestCaseStats.runs >= MIN_RUNS_FOR_SUGGESTION,
+        or_(
+            TestCaseStats.score >= SUGGEST_THRESHOLD,
+            and_(evidence > 0, TestCaseStats.score >= EVIDENCE_THRESHOLD),
+        ),
+    )
 
 
 def _chunks(ids: list[uuid.UUID], size: int = BATCH) -> Iterator[list[uuid.UUID]]:
@@ -33,6 +52,7 @@ def load_history(
                 TestResult.test_case_id,
                 TestResult.status,
                 TestResult.retried,
+                TestResult.duration_ms,
                 CiRun.started_at,
                 CiRun.commit_sha,
                 CiRun.branch,
@@ -53,6 +73,7 @@ def load_history(
                     commit_sha=row.commit_sha,
                     branch=row.branch,
                     retried=row.retried,
+                    duration_ms=row.duration_ms or 0,
                 )
             )
     return history
@@ -81,6 +102,7 @@ def recompute_stats(db: Session, project: Project, test_case_ids: Iterable[uuid.
                 "contradiction_commits": stats.contradiction_commits,
                 "retried_runs": stats.retried_runs,
                 "score": stats.score,
+                "avg_duration_ms": stats.avg_duration_ms,
                 "last_status": stats.last_status,
                 "last_run_at": stats.last_run_at,
                 "updated_at": now,

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from app.analytics.scoring import ResultPoint, compute_stats, explain
+from app.analytics.scoring import ResultPoint, compute_stats, explain, is_suggested
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 
@@ -102,3 +102,41 @@ def test_empty_history():
     assert stats.runs == 0 and stats.score == 0
     assert stats.last_status is None
     assert explain(stats) == "No pass or fail results yet."
+
+
+def test_rare_flake_with_same_commit_evidence_is_suggested():
+    """Sprint 4 rule: a low score is enough when a same-commit contradiction backs it."""
+    history = [point(i, "passed") for i in range(40)]
+    history[20] = point(20, "failed", commit="c21")  # failed, then passed on re-run of c21
+    stats = compute_stats(history)
+
+    assert stats.contradiction_commits == 1
+    assert 0.03 <= stats.score < 0.15
+    assert stats.suggest_quarantine
+
+
+def test_real_regression_fixed_twice_is_not_suggested():
+    """Two real bugs, each fixed later: four flips, but never a contradiction on one commit."""
+    statuses = ["passed"] * 10 + ["failed"] * 3 + ["passed"] * 15 + ["failed"] * 2 + ["passed"] * 10
+    stats = compute_stats([point(i, s) for i, s in enumerate(statuses)])
+
+    assert stats.flips == 4
+    assert stats.contradiction_commits == 0
+    assert stats.score >= 0.03
+    assert not stats.suggest_quarantine
+
+
+def test_suggestion_rule_boundaries():
+    assert not is_suggested(runs=9, score=1.0, evidence=5)  # too few runs
+    assert is_suggested(runs=10, score=0.15, evidence=0)  # high score alone
+    assert not is_suggested(runs=10, score=0.14, evidence=0)  # no direct evidence
+    assert is_suggested(runs=10, score=0.03, evidence=1)  # low score with evidence
+    assert not is_suggested(runs=10, score=0.02, evidence=3)  # evidence but too weak
+
+
+def test_average_duration_over_the_window():
+    history = [
+        ResultPoint(T0 + timedelta(hours=i), "passed", f"c{i}", "main", duration_ms=d)
+        for i, d in enumerate([100, 200, 600])
+    ]
+    assert compute_stats(history).avg_duration_ms == 300

@@ -52,6 +52,14 @@ class PayloadTooLargeError(AppError):
     title = "Upload too large"
 
 
+class TooManyRequestsError(AppError):
+    status_code = 429
+    title = "Too many requests"
+
+    def __init__(self, detail: str | None = None, retry_after: int = 60) -> None:
+        super().__init__(detail, headers={"Retry-After": str(retry_after)})
+
+
 class ServiceUnavailableError(AppError):
     status_code = 503
     title = "Service unavailable"
