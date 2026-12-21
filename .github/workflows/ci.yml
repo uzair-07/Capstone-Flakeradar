@@ -65,6 +65,7 @@ jobs:
           if bench.exists():
               print(bench.read_text())
           PY
+          cat "$RUNNER_TEMP/benchmark.md" 2>/dev/null || true
       - name: Keep the coverage report
         if: always()
         uses: actions/upload-artifact@v4
